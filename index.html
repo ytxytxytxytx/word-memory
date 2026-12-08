@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#4f6ef7">
+<title>单词记忆</title>
+<style>
+  :root {
+    --bg: #f4f6fb;
+    --card: #ffffff;
+    --primary: #4f6ef7;
+    --primary-dark: #3d5ae0;
+    --text: #1f2430;
+    --muted: #7a8194;
+    --line: #e6e9f2;
+    --danger: #e5484d;
+    --ok: #1f9d55;
+    --shadow: 0 10px 30px rgba(31, 36, 48, 0.08);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    line-height: 1.5;
+  }
+  .app { max-width: 560px; margin: 0 auto; padding: 0 16px 90px; }
+
+  header { padding: 20px 4px 14px; display: flex; align-items: baseline; justify-content: space-between; }
+  header h1 { margin: 0; font-size: 22px; letter-spacing: 0.5px; }
+  .stats { font-size: 13px; color: var(--muted); }
+  .stats b { color: var(--primary); font-size: 15px; }
+
+  nav.tabs {
+    position: sticky; top: 0; z-index: 10;
+    display: grid; grid-template-columns: repeat(4, 1fr);
+    background: rgba(244, 246, 251, 0.92);
+    backdrop-filter: blur(8px);
+    border-radius: 14px;
+    padding: 4px;
+    gap: 4px;
+    box-shadow: var(--shadow);
+  }
+  nav.tabs button {
+    border: 0; background: transparent; color: var(--muted);
+    font-size: 14px; font-weight: 600; padding: 10px 4px; border-radius: 10px; cursor: pointer;
+  }
+  nav.tabs button.active { background: var(--primary); color: #fff; }
+
+  .tab-panel { display: none; padding-top: 18px; }
+  .tab-panel.active { display: block; }
+
+  .card-wrap { perspective: 1000px; cursor: pointer; }
+  .card-inner {
+    position: relative; width: 100%; height: 250px;
+    transition: transform 0.45s; transform-style: preserve-3d;
+  }
+  .card-wrap.flipped .card-inner { transform: rotateY(180deg); }
+  .card-face {
+    position: absolute; inset: 0; backface-visibility: hidden;
+    background: var(--card); border-radius: 20px; box-shadow: var(--shadow);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 24px; text-align: center;
+  }
+  .card-back { transform: rotateY(180deg); background: var(--primary); color: #fff; }
+  .word { font-size: 34px; font-weight: 700; margin: 0 0 8px; word-break: break-word; }
+  .phonetic { font-size: 17px; color: var(--muted); margin: 0; }
+  .card-back .word { color: #fff; }
+  .card-back .phonetic { color: rgba(255,255,255,0.8); }
+  .meaning { font-size: 22px; margin: 10px 0 0; max-width: 100%; }
+  .tap-hint { text-align: center; color: var(--muted); font-size: 13px; margin: 12px 0 4px; }
+
+  .row { display: flex; gap: 10px; margin-top: 14px; }
+  .row > * { flex: 1; }
+  .btn {
+    border: 0; border-radius: 12px; padding: 13px 14px; font-size: 15px; font-weight: 600;
+    cursor: pointer; color: #fff; background: var(--primary); transition: opacity .15s;
+  }
+  .btn:active { opacity: 0.8; }
+  .btn.ghost { background: #fff; color: var(--text); box-shadow: var(--shadow); }
+  .btn.ok { background: var(--ok); }
+  .btn.danger { background: var(--danger); }
+  .btn.small { padding: 8px 12px; font-size: 13px; border-radius: 9px; flex: 0 0 auto; }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .progress { height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; margin: 16px 0 4px; }
+  .progress > span { display: block; height: 100%; background: var(--primary); border-radius: 99px; transition: width .3s; }
+  .subline { display: flex; justify-content: space-between; color: var(--muted); font-size: 13px; }
+
+  .field { margin-bottom: 14px; }
+  .field label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  .field input, .field textarea {
+    width: 100%; border: 1px solid var(--line); background: #fff; border-radius: 12px;
+    padding: 13px 14px; font-size: 16px; color: var(--text); outline: none;
+  }
+  .field input:focus, .field textarea:focus { border-color: var(--primary); }
+  .field textarea { min-height: 130px; resize: vertical; font-size: 14px; line-height: 1.6; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 8px; }
+
+  .panel-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+  .panel-head h2 { margin: 0; font-size: 17px; }
+  .mini-actions { display: flex; gap: 8px; }
+  .search { margin-bottom: 12px; }
+  .search input { width: 100%; border: 1px solid var(--line); background: #fff; border-radius: 12px; padding: 12px 14px; font-size: 15px; outline: none; }
+
+  .word-item {
+    background: var(--card); border-radius: 14px; box-shadow: var(--shadow);
+    padding: 13px 14px; margin-bottom: 10px; display: flex; align-items: center; gap: 12px;
+  }
+  .word-item .info { flex: 1; min-width: 0; }
+  .word-item .en { font-size: 17px; font-weight: 700; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .word-item .ph { font-size: 13px; color: var(--muted); font-weight: 500; }
+  .word-item .zh { font-size: 14px; color: #3a4152; margin-top: 3px; word-break: break-word; }
+  .badge { font-size: 11px; color: #fff; background: var(--ok); padding: 2px 8px; border-radius: 99px; }
+  .badge.no { background: #c1c6d4; }
+
+  .empty {
+    background: var(--card); border-radius: 18px; box-shadow: var(--shadow);
+    padding: 44px 24px; text-align: center; color: var(--muted);
+  }
+  .empty .big { font-size: 40px; margin-bottom: 8px; }
+
+  .result { text-align: center; }
+  .result .score { font-size: 64px; font-weight: 800; color: var(--primary); margin: 10px 0 0; }
+  .result .detail { color: var(--muted); margin: 4px 0 18px; }
+
+  #toast {
+    position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(20px);
+    background: rgba(31,36,48,0.92); color: #fff; padding: 10px 18px; border-radius: 99px;
+    font-size: 14px; opacity: 0; pointer-events: none; transition: all .25s; z-index: 99; max-width: 88%;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12141c; --card: #1d202b; --text: #eceef5; --muted: #9299ac;
+      --line: #303548; --shadow: 0 10px 30px rgba(0,0,0,0.35);
+    }
+    nav.tabs { background: rgba(18,20,28,0.9); }
+    .field input, .field textarea, .search input { background: #191c27; color: #eceef5; }
+    .btn.ghost { background: #252938; color: #eceef5; }
+    .word-item .zh { color: #c3c8d8; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>单词记忆</h1>
+    <div class="stats">已背 <b id="learnedCount">0</b> / <span id="totalCount">0</span></div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="learn">学习</button>
+    <button class="tab" data-tab="quiz">抽查</button>
+    <button class="tab" data-tab="list">单词库</button>
+    <button class="tab" data-tab="add">添加</button>
+  </nav>
+
+  <main>
+    <section id="tab-learn" class="tab-panel active"></section>
+    <section id="tab-quiz" class="tab-panel"></section>
+
+    <section id="tab-list" class="tab-panel">
+      <div class="panel-head">
+        <h2>单词库</h2>
+        <div class="mini-actions">
+          <button class="btn ghost small" id="btnExport">导出</button>
+          <button class="btn ghost small" id="btnImport">导入</button>
+          <input type="file" id="fileImport" accept=".json,application/json" style="display:none">
+          <button class="btn danger small" id="btnClear">清空</button>
+        </div>
+      </div>
+      <div class="search"><input id="searchBox" type="text" placeholder="搜索单词或释义"></div>
+      <div id="wordList"></div>
+    </section>
+
+    <section id="tab-add" class="tab-panel">
+      <div class="panel-head"><h2>添加单词</h2></div>
+      <div class="field"><label>英文单词</label><input id="inWord" type="text" placeholder="例如 apple"></div>
+      <div class="field"><label>音标</label><input id="inPhonetic" type="text" placeholder="例如 /ˈæp.əl/"></div>
+      <div class="field"><label>中文释义</label><input id="inMeaning" type="text" placeholder="例如 n. 苹果"></div>
+      <button class="btn" id="btnAddOne" style="width:100%">添加到词库</button>
+      <button class="btn ghost" id="btnToggleBatch" style="width:100%; margin-top:10px">批量添加</button>
+      <div id="batchArea" style="display:none">
+        <div class="field" style="margin-top:14px">
+          <textarea id="inBatch" placeholder="每行一个单词，格式：&#10;英文 | 音标 | 中文释义&#10;例如：&#10;apple | /ˈæp.əl/ | n. 苹果&#10;book | /bʊk/ | n. 书"></textarea>
+          <div class="hint">也可以省略音标：英文 中文释义（中间用空格或 | 隔开）</div>
+        </div>
+        <button class="btn ok" id="btnAddBatch" style="width:100%">批量导入</button>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="toast"></div>
+
+<script>
+(function () {
+  var STORAGE_KEY = "word-memory-v2";
+
+  var DEFAULT_WORDS = [["entrepreneur","n. 企业家","/ˌɒn.trə.prəˈnɜːr/"],["mistaken","adj. 错误的，弄错的","/mɪˈsteɪ.kən/"],["mistakenly","adv. 错误地","/mɪˈsteɪ.kən.li/"],["wormhole","n. 虫洞","/ˈwɜːm.həʊl/"],["sprawl","v./n. 蔓延，杂乱扩展","/sprɔːl/"],["wander","v. 漫步，闲逛","/ˈwɒn.dər/"],["stall","n. 摊位；v. 停顿","/stɔːl/"],["spectrum","n. 光谱，范围","/ˈspek.trəm/"],["cord","n. 绳，线","/kɔːd/"],["assemble","v. 组装，集合","/əˈsem.bəl/"],["amid","prep. 在……之中","/əˈmɪd/"],["glitter","v./n. 闪光，闪耀","/ˈɡlɪt.ər/"],["holdout","n. 拒不妥协者","/ˈhəʊld.aʊt/"],["clone","n./v. 克隆","/kləʊn/"],["innovation","n. 创新","/ˌɪn.əˈveɪ.ʃən/"],["coexist","v. 共存","/ˌkəʊ.ɪɡˈzɪst/"],["increasingly","adv. 越来越多地","/ɪnˈkriː.sɪŋ.li/"],["poised","adj. 准备好的，摆好姿势的","/pɔɪzd/"],["artificial","adj. 人工的，人造的","/ˌɑː.tɪˈfɪʃ.əl/"],["drone","n. 无人机","/drəʊn/"],["miracle","n. 奇迹","/ˈmɪr.ə.kəl/"],["impetus","n. 推动力，刺激","/ˈɪm.pɪ.təs/"],["unrecognizable","adj. 认不出的","/ʌnˌrek.əɡˈnaɪ.zə.bəl/"],["reign","v./n. 统治","/reɪn/"],["momentum","n. 势头，动力","/məˈmen.təm/"],["supreme","adj. 最高的，至高无上的","/suːˈpriːm/"],["sector","n. 部门，行业","/ˈsek.tər/"],["glimmer","n./v. 微光，闪烁","/ˈɡlɪm.ər/"],["accomplish","v. 完成，实现","/əˈkʌm.plɪʃ/"],["feat","n. 功绩，壮举","/fiːt/"],["transform","v. 改变，转变","/trænsˈfɔːm/"],["profound","adj. 深刻的，深远的","/prəˈfaʊnd/"],["evolve","v. 进化，演变","/ɪˈvɒlv/"],["envision","v. 设想，展望","/ɪnˈvɪʒ.ən/"],["consensus","n. 共识","/kənˈsen.səs/"],["ranking","n. 排名","/ˈræŋ.kɪŋ/"],["workforce","n. 劳动力，员工队伍","/ˈwɜːk.fɔːs/"],["dogged","adj. 顽强的，坚持不懈的","/ˈdɒɡ.ɪd/"],["artificial intelligence","n. 人工智能",""],["head-to-head","adj./adv. 正面交锋的",""],["packed with","充满，塞满",""],["for now","暂时，目前",""],["reign supreme","占据统治地位",""],["in the long / short / medium term","从长期／短期／中期来看",""],["(it's) no / small / little wonder (that)","难怪……",""],["Silicon Valley","硅谷",""],["the Global Innovation Index (GII)","全球创新指数",""],["the World Intellectual Property Organization (WIPO)","世界知识产权组织",""],["GDP (gross domestic product)","国内生产总值",""],["millennial","n. 千禧一代","/mɪˈlen.i.əl/"],["reminisce","v. 追忆，怀旧","/ˌrem.ɪˈnɪs/"],["regretfully","adv. 遗憾地","/rɪˈɡret.fəl.i/"],["remark","n./v. 评论，言论","/rɪˈmɑːk/"],["phenomenon","n. 现象","/fəˈnɒm.ɪ.nən/"],["outpouring","n. 涌出，流露","/ˈaʊtˌpɔː.rɪŋ/"],["spontaneous","adj. 自发的","/spɒnˈteɪ.ni.əs/"],["amazement","n. 惊奇，惊讶","/əˈmeɪz.mənt/"],["hardship","n. 艰难，困苦","/ˈhɑːd.ʃɪp/"],["downturn","n. 衰退，下降","/ˈdaʊn.tɜːn/"],["per annum","每年",""],["sole","adj. 唯一的","/səʊl/"],["capacity","n. 能力，容量","/kəˈpæs.ə.ti/"],["youngster","n. 年轻人","/ˈjʌŋ.stər/"],["sophisticated","adj. 复杂的，老练的","/səˈfɪs.tɪ.keɪ.tɪd/"],["lifestyle","n. 生活方式","/ˈlaɪf.staɪl/"],["individualistic","adj. 个人主义的","/ˌɪn.dɪˌvɪdʒ.u.əˈlɪs.tɪk/"],["entrepreneurial","adj. 创业的","/ˌɒn.trə.prəˈnɜː.ri.əl/"],["confident","adj. 自信的","/ˈkɒn.fɪ.dənt/"],["considerable","adj. 相当大的","/kənˈsɪd.ər.ə.bəl/"],["daunting","adj. 令人畏惧的","/ˈdɔːn.tɪŋ/"],["navigate","v. 导航，应对","/ˈnæv.ɪ.ɡeɪt/"],["attribute","v. 归因于；n. 属性","/əˈtrɪb.juːt/"],["savvy","adj./n. 精明的，懂行的","/ˈsæv.i/"],["progressive","adj. 进步的，先进的","/prəˈɡres.ɪv/"],["deem","v. 认为","/diːm/"],["self-centered","adj. 以自我为中心的","/ˌselfˈsen.təd/"],["entitled","adj. 有资格的，自以为应得的","/ɪnˈtaɪ.təld/"],["consumption","n. 消费，消耗","/kənˈsʌmp.ʃən/"],["forecast","n./v. 预测","/ˈfɔː.kɑːst/"],["aspiration","n. 抱负，渴望","/ˌæs.pɪˈreɪ.ʃən/"],["furthermore","adv. 此外","/ˌfɜː.ðəˈmɔːr/"],["e-commerce","n. 电子商务","/ˌiːˈkɒm.ɜːs/"],["trendy","adj. 时髦的","/ˈtren.di/"],["craze","n. 热潮","/kreɪz/"],["other than","除了",""],["in / by contrast (to / with)","与……形成对比",""],["as compared to / with","与……相比",""],["speak to","证明，说明；与……交谈",""],["Melbourne","墨尔本",""],["roam","v. 漫步，漫游","/rəʊm/"],["passionate","adj. 热情的","/ˈpæʃ.ən.ət/"],["dockside","n. 码头边","/ˈdɒk.saɪd/"],["reunion","n. 重聚","/ˌriːˈjuː.ni.ən/"],["stern","adj. 严厉的；n. 船尾","/stɜːn/"],["fretful","adj. 烦躁的","/ˈfret.fəl/"],["refugee","n. 难民","/ˌref.juˈdʒiː/"],["overloaded","adj. 超载的","/ˌəʊ.vəˈləʊ.dɪd/"],["lifeboat","n. 救生艇","/ˈlaɪf.bəʊt/"],["singular","adj. 单数的；非凡的","/ˈsɪŋ.ɡjə.lər/"],["double-decker","n. 双层巴士","/ˌdʌb.əlˈdek.ər/"],["windmill","n. 风车","/ˈwɪnd.mɪl/"],["sidewalk","n. 人行道","/ˈsaɪd.wɔːk/"],["grasp","v./n. 抓住，理解","/ɡrɑːsp/"],["queue","n./v. 排队","/kjuː/"],["wherever","conj. 无论哪里","/weəˈrev.ər/"],["orderly","adj. 整齐的，有序的","/ˈɔː.dəl.i/"],["scramble","v. 争抢，攀爬","/ˈskræm.bəl/"],["aboard","adv./prep. 在船上／车上","/əˈbɔːd/"],["upside down","颠倒",""],["impulse","n. 冲动","/ˈɪm.pʌls/"],["bounce","v. 弹起，反弹","/baʊns/"],["humour","n. 幽默","/ˈhjuː.mər/"],["Swiss","adj. 瑞士的","/swɪs/"],["Spanish","adj. 西班牙的","/ˈspæn.ɪʃ/"],["excite","v. 使兴奋","/ɪkˈsaɪt/"],["childlike","adj. 孩子般的，天真的","/ˈtʃaɪld.laɪk/"],["ignorant","adj. 无知的","/ˈɪɡ.nər.ənt/"],["reliably","adv. 可靠地","/rɪˈlaɪ.ə.bli/"],["endanger","v. 危及","/ɪnˈdeɪn.dʒər/"],["existence","n. 存在","/ɪɡˈzɪs.təns/"],["chambermaid","n. 客房女服务员","/ˈtʃeɪm.bə.meɪd/"],["packet","n. 小包，盒","/ˈpæk.ɪt/"],["sniff","v. 嗅，闻","/snɪf/"],["puzzle","n. 谜；v. 使困惑","/ˈpʌz.əl/"],["charm","n. 魅力","/tʃɑːm/"],["no more … than","和……一样不",""],["get around","到处走动",""],["for instance","例如",""],["get the hang of sth.","掌握……的窍门",""],["pull up","停车",""],["as far as sb. is concerned","就某人而言",""],["wash out","冲刷掉；取消",""],["in the end","最后",""],["Copenhagen","哥本哈根",""],["Denmark","丹麦",""],["the Netherlands","荷兰",""],["Oslo","奥斯陆",""],["tuck","v. 塞进，掖","/tʌk/"],["casual","adj. 随意的，休闲的","/ˈkæʒ.u.əl/"],["serendipity","n. 机缘巧合，意外发现","/ˌser.ənˈdɪp.ə.ti/"],["devour","v. 狼吞虎咽；如饥似渴地读","/dɪˈvaʊər/"],["throes","n. 剧痛；挣扎中","/θrəʊz/"],["transition","n. 过渡，转变","/trænˈzɪʃ.ən/"],["cathedral","n. 大教堂","/kəˈθiː.drəl/"],["babushka","n. 俄罗斯老太太；头巾","/bəˈbʊʃ.kə/"],["toothbrush","n. 牙刷","/ˈtuːθ.brʌʃ/"],["metro","n. 地铁","/ˈmet.rəʊ/"],["telling","adj. 有力的，说明问题的","/ˈtel.ɪŋ/"],["snapshot","n. 快照，简要印象","/ˈsnæp.ʃɒt/"],["capitalism","n. 资本主义","/ˈkæp.ɪ.təl.ɪ.zəm/"],["virtually","adv. 几乎，实际上","/ˈvɜː.tʃu.ə.li/"],["fossil","n. 化石","/ˈfɒs.əl/"],["fossilize","v. 使成化石","/ˈfɒs.ɪ.laɪz/"],["volcanic","adj. 火山的","/vɒlˈkæn.ɪk/"],["mudflow","n. 泥流","/ˈmʌd.fləʊ/"],["antidote","n. 解药，解毒剂","/ˈæn.ti.dəʊt/"],["photography","n. 摄影","/fəˈtɒɡ.rə.fi/"],["Victorian","adj. 维多利亚时代的","/vɪkˈtɔː.ri.ən/"],["critic","n. 评论家，批评者","/ˈkrɪt.ɪk/"],["sketch","n. 素描，草图","/sketʃ/"],["jot","v. 匆匆记下","/dʒɒt/"],["echo","n./v. 回声，回响","/ˈek.əʊ/"],["thoughtful","adj. 体贴的，深思的","/ˈθɔːt.fəl/"],["capability","n. 能力","/ˌkeɪ.pəˈbɪl.ə.ti/"],["layer","n. 层","/ˈleɪ.ər/"],["maximize","v. 最大化","/ˈmæk.sɪ.maɪz/"],["closely","adv. 密切地，仔细地","/ˈkləʊs.li/"],["unfiltered","adj. 未过滤的","/ʌnˈfɪl.təd/"],["moustache","n. 小胡子","/məˈstɑːʃ/"],["musing","n. 沉思，冥想","/ˈmjuː.zɪŋ/"],["cherish","v. 珍爱，珍惜","/ˈtʃer.ɪʃ/"],["goat","n. 山羊","/ɡəʊt/"],["whisperer","n. 低语者","/ˈwɪs.pər.ər/"],["tap","v./n. 轻拍；水龙头","/tæp/"],["snugly","adv. 舒适地，紧紧地","/ˈsnʌɡ.li/"],["stripe","n. 条纹","/straɪp/"],["striped","adj. 有条纹的","/straɪpt/"],["endure","v. 忍受，持续","/ɪnˈdjʊər/"],["enduring","adj. 持久的","/ɪnˈdjʊə.rɪŋ/"],["quotation","n. 引语，报价","/kwəʊˈteɪ.ʃən/"],["sake","n. 缘故","/seɪk/"],["obey","v. 服从","/əˈbeɪ/"],["disobey","v. 不服从","/ˌdɪs.əˈbeɪ/"],["spiky","adj. 尖的，带刺的","/ˈspaɪ.ki/"],["chestnut","n. 栗子，栗树","/ˈtʃes.nʌt/"],["shell","n. 壳，贝壳","/ʃel/"],["birch","n. 桦树","/bɜːtʃ/"],["sway","v. 摇摆，影响","/sweɪ/"],["push a loose end","处理未了结的事",""],["stumble upon / on / across","偶然发现",""],["tuck away","藏起来，收好",""],["win out (over)","最终胜出",""],["bring up","提出；抚养",""],["if not","如果不；甚至",""],["in real time","实时",""],["touch up","润色，修饰",""],["get off the ground","开始运作，起步",""],["bring back","带回；使恢复",""],["follow in sb.'s footsteps","追随某人的脚步",""],["Vietnam","越南",""],["Ho Chi Minh City","胡志明市",""],["Russia","俄罗斯",""],["Oregon","俄勒冈州",""],["Clarno Unit","克拉诺单元（地名）",""],["John Day Fossil Beds National Monument","约翰迪化石床国家保护区",""],["John Ruskin","约翰·拉斯金",""],["Bulgaria","保加利亚",""],["Vidin","维丁",""],["Robert Louis Stevenson","罗伯特·路易斯·史蒂文森",""],["Cévennes","塞文山脉",""],["Le Cheylard","勒谢拉尔",""],["Luc","吕克",""],["drip","v. 滴下","/drɪp/"],["breathtaking","adj. 惊人的，令人惊叹的","/ˈbreθˌteɪ.kɪŋ/"],["fulfillment","n. 满足感，实现","/fʊlˈfɪl.mənt/"],["joyful","adj. 快乐的","/ˈdʒɔɪ.fəl/"],["parallel","adj. 平行的；n. 相似处","/ˈpær.ə.lel/"],["unparalleled","adj. 无与伦比的","/ʌnˈpær.ə.leld/"],["brutal","adj. 残酷的，无情的","/ˈbruː.təl/"],["honesty","n. 诚实","/ˈɒn.ə.sti/"],["unbearable","adj. 无法忍受的","/ʌnˈbeə.rə.bəl/"],["tease","v. 取笑，戏弄","/tiːz/"],["taunt","v. 嘲笑，奚落","/tɔːnt/"],["tempt","v. 引诱，诱惑","/tempt/"],["loyal","adj. 忠诚的","/ˈlɔɪ.əl/"],["resist","v. 抵抗，抵制","/rɪˈzɪst/"],["celebration","n. 庆祝","/ˌsel.ɪˈbreɪ.ʃən/"],["alongside","prep. 在……旁边；与……一起","/əˌlɒŋˈsaɪd/"],["addiction","n. 上瘾，沉溺","/əˈdɪk.ʃən/"],["distraction","n. 分心，干扰","/dɪˈstræk.ʃən/"],["sunrise","n. 日出","/ˈsʌn.raɪz/"],["graciously","adv. 亲切地，优雅地","/ˈɡreɪ.ʃəs.li/"],["weaken","v. 削弱","/ˈwiː.kən/"],["bump","n. 颠簸，碰撞；凸起","/bʌmp/"],["foreshadow","v. 预示","/fɔːˈʃæd.əʊ/"],["sideline","n. 副业；边线","/ˈsaɪd.laɪn/"],["permanently","adv. 永久地","/ˈpɜː.mə.nənt.li/"],["shrink","v. 收缩，缩小","/ʃrɪŋk/"],["tackle","v. 处理，解决","/ˈtæk.əl/"],["prospect","n. 前景，可能性","/ˈprɒs.pekt/"],["curve","n. 曲线","/kɜːv/"],["hurdle","n. 障碍，跨栏","/ˈhɜː.dəl/"],["split","v. 分开，分裂","/splɪt/"],["crack","n. 裂缝；v. 破裂","/kræk/"],["cracked","adj. 破裂的","/krækt/"],["by choice","出于选择，自愿",""],["(all) to oneself","独自拥有",""],["run out (of)","用完",""],["be sick (and tired) of","厌倦",""],["take sth. out on sb.","拿……出气",""],["a bump in the road","小挫折",""],["move on","继续前进",""],["stand on one's own (two) feet","自立",""],["hike","n./v. 徒步，远足","/haɪk/"],["botany","n. 植物学","/ˈbɒt.ən.i/"],["safekeeping","n. 妥善保管","/ˌseɪfˈkiː.pɪŋ/"],["hobbyist","n. 业余爱好者","/ˈhɒb.i.ɪst/"],["pine needle","松针",""],["weave","v. 编织","/wiːv/"],["merge","v. 合并，融合","/mɜːdʒ/"],["indistinguishable","adj. 难以区分的","/ˌɪn.dɪˈstɪŋ.ɡwɪ.ʃə.bəl/"],["productivity","n. 生产力，效率","/ˌprɒd.ʌkˈtɪv.ə.ti/"],["venture","n. 冒险事业，企业","/ˈven.tʃər/"],["fragility","n. 脆弱","/frəˈdʒɪl.ə.ti/"],["accessible","adj. 可接近的，易使用的","/əkˈses.ə.bəl/"],["corporation","n. 公司，法人","/ˌkɔː.pərˈeɪ.ʃən/"],["disposable","adj. 一次性的，可丢弃的","/dɪˈspəʊ.zə.bəl/"],["amusement park","游乐园",""],["emerge","v. 出现，浮现","/ɪˈmɜːdʒ/"],["privilege","n. 特权，荣幸","/ˈprɪv.əl.ɪdʒ/"],["wealthy","adj. 富有的","/ˈwel.θi/"],["automatic","adj. 自动的","/ˌɔː.təˈmæt.ɪk/"],["prosperity","n. 繁荣","/prɒsˈper.ə.ti/"],["unrest","n. 动荡，不安","/ʌnˈrest/"],["shortage","n. 短缺","/ˈʃɔː.tɪdʒ/"],["recession","n. 衰退，不景气","/rɪˈseʃ.ən/"],["discontented","adj. 不满的","/ˌdɪs.kənˈten.tɪd/"],["enjoyable","adj. 令人愉快的","/ɪnˈdʒɔɪ.ə.bəl/"],["inevitable","adj. 不可避免的","/ɪnˈev.ɪ.tə.bəl/"],["equate","v. 等同","/ɪˈkweɪt/"],["dual","adj. 双重的","/ˈdjuː.əl/"],["duality","n. 二元性","/djuːˈæl.ə.ti/"],["utopian","adj. 乌托邦的","/juːˈtəʊ.pi.ən/"],["side hustle","副业",""],["regarding","prep. 关于","/rɪˈɡɑː.dɪŋ/"],["boundary","n. 边界","/ˈbaʊn.dər.i/"],["meditative","adj. 冥想的，沉思的","/ˈmed.ɪ.tə.tɪv/"],["paycheck","n. 薪水，工资支票","/ˈpeɪ.tʃek/"],["ruin","v./n. 毁灭","/ˈruː.ɪn/"],["purity","n. 纯净","/ˈpjʊə.rə.ti/"],["enhance","v. 提高，增强","/ɪnˈhɑːns/"],["by nature","天生，本质上",""],["have a hard time doing sth.","做某事很困难",""],["lead sb. to do sth.","使某人做某事",""],["look to","指望，期待",""],["generalization","n. 概括，泛化","/ˌdʒen.ər.ə.laɪˈzeɪ.ʃən/"],["myth","n. 神话，谬见","/mɪθ/"],["spouse","n. 配偶","/spaʊs/"],["spousal","adj. 配偶的","/ˈspaʊ.zəl/"],["frustrated","adj. 沮丧的","/frʌsˈtreɪ.tɪd/"],["validity","n. 有效性，合理性","/vəˈlɪd.ə.ti/"],["stem","v. 起源于；n. 茎","/stem/"],["forage","v./n. 觅食","/ˈfɒr.ɪdʒ/"],["millennium","n. 千年","/mɪˈlen.i.əm/"],["instinctive","adj. 本能的","/ɪnˈstɪŋk.tɪv/"],["mode","n. 方式，模式","/məʊd/"],["nutrition","n. 营养","/njuːˈtrɪʃ.ən/"],["nutritious","adj. 有营养的","/njuːˈtrɪʃ.əs/"],["edible","adj. 可食用的","/ˈed.ə.bəl/"],["discard","v. 丢弃","/dɪˈskɑːd/"],["laden","adj. 装满的，负重的","/ˈleɪ.dən/"],["heritage","n. 遗产","/ˈher.ɪ.tɪdʒ/"],["prehistoric","adj. 史前的","/ˌpriː.hɪˈstɒr.ɪk/"],["acquisition","n. 获得，习得","/ˌæk.wɪˈzɪʃ.ən/"],["humid","adj. 潮湿的","/ˈhjuː.mɪd/"],["trait","n. 特征，特质","/treɪt/"],["tendency","n. 倾向","/ˈten.dən.si/"],["anthropologist","n. 人类学家","/ˌæn.θrəˈpɒl.ə.dʒɪst/"],["similarity","n. 相似","/ˌsɪm.ɪˈlær.ə.ti/"],["ancestor","n. 祖先","/ˈæn.ses.tər/"],["ancestral","adj. 祖先的","/ænˈses.trəl/"],["inclined","adj. 倾向于……的","/ɪnˈklaɪnd/"],["extended","adj. 扩展的，长期的","/ɪkˈsten.dɪd/"],["empirical","adj. 经验主义的，实证的","/ɪmˈpɪr.ɪ.kəl/"],["justification","n. 正当理由","/ˌdʒʌs.tɪ.fɪˈkeɪ.ʃən/"],["inherit","v. 继承","/ɪnˈher.ɪt/"],["sensible","adj. 明智的，合情理的","/ˈsen.sə.bəl/"],["apply to","适用于",""],["at all costs / cost","不惜一切代价",""],["straight away / off","立刻",""],["in terms of","就……而言",""],["with respect to","关于",""],["in line with","与……一致",""],["stereotype","n. 刻板印象","/ˈster.i.ə.taɪp/"],["prominence","n. 突出，声望","/ˈprɒm.ɪ.nəns/"],["sentiment","n. 情感，观点","/ˈsen.tɪ.mənt/"],["feminine","adj. 女性的","/ˈfem.ɪ.nɪn/"],["literary","adj. 文学的","/ˈlɪt.ər.ər.i/"],["maternal","adj. 母亲的，母性的","/məˈtɜː.nəl/"],["excessively","adv. 过度地","/ɪkˈses.ɪv.li/"],["gender","n. 性别","/ˈdʒen.dər/"],["inequality","n. 不平等","/ˌɪn.ɪˈkwɒl.ə.ti/"],["bias","n. 偏见","/ˈbaɪ.əs/"],["periodical","n. 期刊","/ˌpɪə.riˈɒd.ɪ.kəl/"],["publication","n. 出版物，出版","/ˌpʌb.lɪˈkeɪ.ʃən/"],["analyze","v. 分析","/ˈæn.əl.aɪz/"],["identify","v. 识别，确认","/aɪˈden.tɪ.faɪ/"],["confirmation","n. 证实","/ˌkɒn.fəˈmeɪ.ʃən/"],["predictable","adj. 可预见的","/prɪˈdɪk.tə.bəl/"],["startling","adj. 惊人的","/ˈstɑː.təl.ɪŋ/"],["distinctive","adj. 独特的","/dɪˈstɪŋk.tɪv/"],["identical","adj. 完全相同的","/aɪˈden.tɪ.kəl/"],["concerted","adj. 齐心协力的","/kənˈsɜː.tɪd/"],["discourse","n. 话语，论述","/ˈdɪs.kɔːs/"],["quantitative","adj. 定量的","/ˈkwɒn.tɪ.tə.tɪv/"],["representation","n. 代表，呈现","/ˌrep.rɪ.zenˈteɪ.ʃən/"],["trivial","adj. 琐碎的，不重要的","/ˈtrɪv.i.əl/"],["noticeable","adj. 明显的","/ˈnəʊ.tɪ.sə.bəl/"],["disguise","v./n. 伪装","/dɪsˈɡaɪz/"],["unconscious","adj. 无意识的","/ʌnˈkɒn.ʃəs/"],["publisher","n. 出版商","/ˈpʌb.lɪ.ʃər/"],["pursue","v. 追求","/pəˈsjuː/"],["discrimination","n. 歧视","/dɪˌskrɪm.ɪˈneɪ.ʃən/"],["rise to prominence / fame / power","声名鹊起",""],["at stake","处于危险之中；利害攸关",""],["console","v. 安慰；n. 控制台","/kənˈsəʊl/"],["heal","v. 治愈","/hiːl/"],["coincidence","n. 巧合","/kəʊˈɪn.sɪ.dəns/"],["therapy","n. 治疗，疗法","/ˈθer.ə.pi/"],["propose","v. 提议，提出","/prəˈpəʊz/"],["fleeting","adj. 短暂的","/ˈfliː.tɪŋ/"],["betrayal","n. 背叛","/bɪˈtreɪ.əl/"],["companionship","n. 陪伴，友谊","/kəmˈpæn.jən.ʃɪp/"],["insight","n. 洞察力，深刻理解","/ˈɪn.saɪt/"],["narrator","n. 叙述者","/nəˈreɪ.tər/"],["monologue","n. 独白","/ˈmɒn.ə.lɒɡ/"],["paradoxically","adv. 矛盾地","/ˌpær.əˈdɒk.sɪ.kli/"],["interior","adj./n. 内部的，内心","/ɪnˈtɪə.ri.ər/"],["universal","adj. 普遍的","/ˌjuː.nɪˈvɜː.səl/"],["universality","n. 普遍性","/ˌjuː.nɪ.vɜːˈsæl.ə.ti/"],["timelessness","n. 永恒","/ˈtaɪm.ləs.nəs/"],["subconscious","n./adj. 潜意识","/sʌbˈkɒn.ʃəs/"],["ease","n. 舒适；v. 缓解","/iːz/"],["empathetic","adj. 有同理心的","/ˌem.pəˈθet.ɪk/"],["mild","adj. 温和的，轻微的","/maɪld/"],["symptom","n. 症状","/ˈsɪmp.təm/"],["bibliotherapist","n. 阅读治疗师","/ˌbɪb.li.əˈθer.ə.pɪst/"],["continually","adv. 不断地","/kənˈtɪn.ju.ə.li/"],["grieve","v. 悲伤，哀悼","/ɡriːv/"],["plot","n. 情节，阴谋","/plɒt/"],["fictional","adj. 虚构的","/ˈfɪk.ʃən.əl/"],["retirement","n. 退休","/rɪˈtaɪə.mənt/"],["transient","adj. 短暂的","/ˈtræn.zi.ənt/"],["transience","n. 短暂，无常","/ˈtræn.zi.əns/"],["messy","adj. 凌乱的","/ˈmes.i/"],["grief","n. 悲痛","/ɡriːf/"],["despair","n./v. 绝望","/dɪˈspeər/"],["memoir","n. 回忆录","/ˈmem.wɑːr/"],["narrative","n. 叙述，故事","/ˈnær.ə.tɪv/"],["optimistic","adj. 乐观的","/ˌɒp.tɪˈmɪs.tɪk/"],["one after the other","一个接一个",""],["in the hope of / that","抱着……的希望",""],["evolution","n. 进化，演变","/ˌiː.vəˈluː.ʃən/"],["netspeak","n. 网络用语","/ˈnet.spiːk/"],["slang","n. 俚语","/slæŋ/"],["abbreviation","n. 缩写","/əˌbriː.viˈeɪ.ʃən/"],["stretch","v. 伸展；n. 一段时间","/stretʃ/"],["crowd-funding","n. 众筹","/ˈkraʊdˌfʌn.dɪŋ/"],["selfie","n. 自拍","/ˈsel.fi/"],["cyberbullying","n. 网络欺凌","/ˈsaɪ.bəˌbʊl.i.ɪŋ/"],["pre-existing","adj. 预先存在的","/ˌpriː.ɪɡˈzɪs.tɪŋ/"],["engagement","n. 参与，互动；订婚","/ɪnˈɡeɪdʒ.mənt/"],["accelerate","v. 加速","/əkˈsel.ə.reɪt/"],["lexicon","n. 词汇，词典","/ˈlek.sɪ.kən/"],["TTYL","待会儿再聊（talk to you later）",""],["trace","v. 追踪，追溯","/treɪs/"],["oh","哦（感叹词）",""],["directory","n. 目录，电话簿","/daɪˈrek.tər.i/"],["assistance","n. 帮助","/əˈsɪs.təns/"],["blur","v./n. 模糊","/blɜːr/"],["distinction","n. 区别，卓越","/dɪˈstɪŋk.ʃən/"],["prevalent","adj. 流行的，普遍的","/ˈprev.əl.ənt/"],["linguistics","n. 语言学","/lɪŋˈɡwɪs.tɪks/"],["acronym","n. 首字母缩略词","/ˈæk.rə.nɪm/"],["LOL","大笑（laugh out loud）",""],["longevity","n. 长寿，持久","/lɒnˈdʒev.ə.ti/"],["eligible","adj. 有资格的","/ˈel.ɪ.dʒə.bəl/"],["revisit","v. 重访，重新考虑","/ˌriːˈvɪz.ɪt/"],["usage","n. 用法","/ˈjuː.sɪdʒ/"],["mainstream","n./adj. 主流","/ˈmeɪn.striːm/"],["fuzzy","adj. 模糊的","/ˈfʌz.i/"],["appearance","n. 外观，出现","/əˈpɪə.rəns/"],["jargon","n. 行话，术语","/ˈdʒɑː.ɡən/"],["timeless","adj. 永恒的","/ˈtaɪm.ləs/"],["impose","v. 强加","/ɪmˈpəʊz/"],["dislike","v./n. 不喜欢","/dɪsˈlaɪk/"],["worrisome","adj. 令人担忧的","/ˈwʌr.i.səm/"],["fascinating","adj. 迷人的","/ˈfæs.ɪ.neɪ.tɪŋ/"],["remake","v./n. 重制","/ˈriː.meɪk/"],["one's fair share","应得的一份",""],["come and go","来去；变化无常",""],["speed up","加速",""],["through / by word of mouth","口口相传",""],["stick around","逗留，不离开",""],["keep up with","跟上",""],["ham","n. 火腿","/hæm/"],["grill","v. 烧烤；n. 烤架","/ɡrɪl/"],["toast","n. 吐司；v. 烤","/təʊst/"],["historian","n. 历史学家","/hɪˈstɔː.ri.ən/"],["resourcefulness","n. 足智多谋","/rɪˈzɔːs.fəl.nəs/"],["immigration","n. 移民（入境）","/ˌɪm.ɪˈɡreɪ.ʃən/"],["globalization","n. 全球化","/ˌɡləʊ.bəl.aɪˈzeɪ.ʃən/"],["tuna","n. 金枪鱼","/ˈtjuː.nə/"],["originate","v. 起源","/əˈrɪdʒ.ə.neɪt/"],["conserve","v. 保护，节约","/kənˈsɜːv/"],["excess","n. 过量；adj. 过多的","/ɪkˈses/"],["leftover","n. 剩菜，剩余物","/ˈleftˌəʊ.vər/"],["mayonnaise","n. 蛋黄酱","/ˌmeɪ.əˈneɪz/"],["lettuce","n. 生菜","/ˈlet.ɪs/"],["convention","n. 惯例，大会","/kənˈven.ʃən/"],["turnover","n. 营业额，人员流动","/ˈtɜːnˌəʊ.vər/"],["canned","adj. 罐装的","/kænd/"],["downside","n. 不利方面","/ˈdaʊn.saɪd/"],["popularity","n. 受欢迎，流行","/ˌpɒp.jəˈlær.ə.ti/"],["unintended","adj. 非本意的","/ˌʌn.ɪnˈten.dɪd/"],["scrap","n. 碎片，废料","/skræp/"],["conscience","n. 良心","/ˈkɒn.ʃəns/"],["environmentalism","n. 环境保护主义","/ɪnˌvaɪ.rənˈmen.təl.ɪ.zəm/"],["elite","n. 精英","/ɪˈliːt/"],["chafing dish","保温盘；自助餐保温锅",""],["triangle","n. 三角形","/ˈtraɪ.æŋ.ɡəl/"],["toothpick","n. 牙签","/ˈtuːθ.pɪk/"],["combination","n. 组合","/ˌkɒm.bɪˈneɪ.ʃən/"],["elegance","n. 优雅","/ˈel.ɪ.ɡəns/"],["permanent","adj. 永久的","/ˈpɜː.mə.nənt/"],["cuisine","n. 菜肴，烹饪","/kwɪˈziːn/"],["conservative","adj. 保守的","/kənˈsɜː.və.tɪv/"],["conservatism","n. 保守主义","/kənˈsɜː.və.tɪ.zəm/"],["loyalty","n. 忠诚","/ˈlɔɪ.əl.ti/"],["dainty","adj. 精致的，小巧的","/ˈdeɪn.ti/"],["chow mein","炒面",""],["doctorate","n. 博士学位","/ˈdɒk.tər.ət/"],["mystery","n. 谜，神秘","/ˈmɪs.tər.i/"],["specifically","adv. 具体地","/spəˈsɪf.ɪ.kli/"],["bun","n. 小圆面包","/bʌn/"],["gravy","n. 肉汁","/ˈɡreɪ.vi/"],["classic","adj. 经典的","/ˈklæs.ɪk/"],["filling","n. 馅；adj. 饱腹的","/ˈfɪl.ɪŋ/"],["munch","v. 大口咀嚼","/mʌntʃ/"],["canteen","n. 食堂","/kænˈtiːn/"],["dime","n. 一角硬币","/daɪm/"],["expat","n. 侨民，外派人员","/ˌeksˈpæt/"],["whole wheat","全麦",""],["reach out to","联系；伸出援手",""],["of one's choosing / choice","自己选择的",""],["fill (sb.) up","使吃饱",""],["from scratch","从零开始",""],["come up with","想出",""],["to go","外带",""],["call for sth.","需要；呼吁",""],["to this day","直到今天",""],["thanks to","由于，多亏",""],["confession","n. 坦白，承认","/kənˈfeʃ.ən/"],["devote","v. 奉献，致力于","/dɪˈvəʊt/"],["devoted","adj. 忠诚的，投入的","/dɪˈvəʊ.tɪd/"],["insatiable","adj. 永不满足的","/ɪnˈseɪ.ʃə.bəl/"],["craving","n. 渴望，强烈的欲望","/ˈkreɪ.vɪŋ/"],["tropical","adj. 热带的","/ˈtrɒp.ɪ.kəl/"],["challenging","adj. 有挑战性的","/ˈtʃæl.ɪn.dʒɪŋ/"],["calculus","n. 微积分","/ˈkæl.kjə.ləs/"],["adjust","v. 调整，适应","/əˈdʒʌst/"],["dorm","n. 宿舍","/dɔːm/"],["zucchini","n. 西葫芦","/zuːˈkiː.ni/"],["cucumber","n. 黄瓜","/ˈkjuː.kʌm.bər/"],["disposal","n. 处理，处置","/dɪˈspəʊ.zəl/"],["peruse","v. 细读","/pəˈruːz/"],["grimly","adv. 阴沉地，坚定地","/ˈɡrɪm.li/"],["mealy","adj. 粉状的，干面的","/ˈmiː.li/"],["pinkish","adj. 略带粉色的","/ˈpɪŋ.kɪʃ/"],["iceberg lettuce","卷心莴苣（球生菜）",""],["wrap","v. 包裹","/ræp/"],["wrapper","n. 包装纸","/ˈræp.ər/"],["peel","v. 削皮","/piːl/"],["unworldly","adj. 不谙世事的","/ʌnˈwɜːld.li/"],["cultured","adj. 有教养的；培养的","/ˈkʌl.tʃəd/"],["realization","n. 认识，实现","/ˌrɪə.laɪˈzeɪ.ʃən/"],["grant","n. 补助金；v. 授予","/ɡrɑːnt/"],["motivation","n. 动力，动机","/ˌməʊ.tɪˈveɪ.ʃən/"],["priority","n. 优先事项","/praɪˈɒr.ə.ti/"],["golden","adj. 金色的，宝贵的","/ˈɡəʊl.dən/"],["yolk","n. 蛋黄","/jəʊk/"],["crunch","n./v. 嘎吱声，咀嚼","/krʌntʃ/"],["organic","adj. 有机的","/ɔːˈɡæn.ɪk/"],["free-range","adj. 放养的","/ˌfriːˈreɪndʒ/"],["participate","v. 参与","/pɑːˈtɪs.ɪ.peɪt/"],["earbud","n. 耳塞式耳机","/ˈɪə.bʌd/"],["melt","v. 融化","/melt/"],["sustenance","n. 食物，生计","/ˈsʌs.tə.nəns/"],["far-reaching","adj. 影响深远的","/ˌfɑːˈriː.tʃɪŋ/"],["grave","adj. 严重的","/ɡreɪv/"],["prediction","n. 预测","/prɪˈdɪk.ʃən/"],["get (sb.) through","帮……渡过难关",""],["make fun of","取笑",""],["at one's disposal","供某人支配",""],["pick out","挑出",""],["keep sth. to oneself","不把……告诉别人",""],["be far removed from sth.","与……相去甚远",""],["rely on","依赖",""],["in season","当季",""],["next to","在……旁边；几乎",""],["for the most part","大体上",""],["down / along the road","将来，以后",""],["cabin","n. 小木屋","/ˈkæb.ɪn/"],["meteor","n. 流星","/ˈmiː.ti.ər/"],["smoky","adj. 烟雾弥漫的","/ˈsməʊ.ki/"],["trail","n. 小径，痕迹","/treɪl/"],["sugary","adj. 含糖的，甜的","/ˈʃʊɡ.ər.i/"],["winter solstice","冬至",""],["irreplaceable","adj. 不可替代的","/ˌɪr.ɪˈpleɪ.sə.bəl/"],["rhythm","n. 节奏","/ˈrɪð.əm/"],["nightfall","n. 黄昏，夜幕降临","/ˈnaɪt.fɔːl/"],["night shift","夜班",""],["probable","adj. 可能的","/ˈprɒb.ə.bəl/"],["reduction","n. 减少","/rɪˈdʌk.ʃən/"],["hormone","n. 荷尔蒙，激素","/ˈhɔː.məʊn/"],["melatonin","n. 褪黑素","/ˌmel.əˈtəʊ.nɪn/"],["disorder","n. 紊乱，疾病","/dɪˈsɔː.dər/"],["diabetes","n. 糖尿病","/ˌdaɪ.əˈbiː.tiːz/"],["obesity","n. 肥胖","/əʊˈbiː.sə.ti/"],["migrate","v. 迁移，迁徙","/maɪˈɡreɪt/"],["sea turtle","海龟",""],["pest","n. 害虫","/pest/"],["bulldozer","n. 推土机","/ˈbʊlˌdəʊ.zər/"],["wreck","v./n. 破坏，残骸","/rek/"],["habitat","n. 栖息地","/ˈhæb.ɪ.tæt/"],["disrupt","v. 扰乱，打断","/dɪsˈrʌpt/"],["ecosystem","n. 生态系统","/ˈiː.kəʊˌsɪs.təm/"],["collapse","v./n. 崩溃，倒塌","/kəˈlæps/"],["illuminate","v. 照亮，阐明","/ɪˈluː.mɪ.neɪt/"],["intimate","adj. 亲密的，私密的","/ˈɪn.tɪ.mət/"],["flame","n. 火焰","/fleɪm/"],["solitude","n. 独处，孤独","/ˈsɒl.ɪ.tjuːd/"],["invaluable","adj. 无价的","/ɪnˈvæl.ju.ə.bəl/"],["soulful","adj. 深情的","/ˈsəʊl.fəl/"],["starry","adj. 星光灿烂的","/ˈstɑː.ri/"],["blanket","n. 毯子","/ˈblæŋ.kɪt/"],["diminish","v. 减少，减弱","/dɪˈmɪn.ɪʃ/"],["monument","n. 纪念碑，遗迹","/ˈmɒn.jə.mənt/"],["in the making","在形成中",""],["simply put / to put it simply","简而言之",""],["in short supply","供应短缺",""],["salmon","n. 鲑鱼，三文鱼","/ˈsæm.ən/"],["allowance","n. 津贴，零用钱","/əˈlaʊ.əns/"],["biologist","n. 生物学家","/baɪˈɒl.ə.dʒɪst/"],["shark","n. 鲨鱼","/ʃɑːk/"],["population","n. 人口，种群","/ˌpɒp.jəˈleɪ.ʃən/"],["estimate","v./n. 估计","/ˈes.tɪ.meɪt/"],["overfish","v. 过度捕捞","/ˌəʊ.vəˈfɪʃ/"],["sustainable","adj. 可持续的","/səˈsteɪ.nə.bəl/"],["fishery","n. 渔场，渔业","/ˈfɪʃ.ər.i/"],["ministry","n. 部，政府部门","/ˈmɪn.ɪ.stri/"],["conservation","n. 保护","/ˌkɒn.səˈveɪ.ʃən/"],["legal","adj. 合法的","/ˈliː.ɡəl/"],["ban","v./n. 禁止","/bæn/"],["calculate","v. 计算","/ˈkæl.kjə.leɪt/"],["ecological","adj. 生态的","/ˌiː.kəˈlɒdʒ.ɪ.kəl/"],["electromagnetic","adj. 电磁的","/ɪˌlek.trəʊ.mæɡˈnet.ɪk/"],["signal","n. 信号","/ˈsɪɡ.nəl/"],["salmonella","n. 沙门氏菌","/ˌsæl.məˈnel.ə/"],["migraine","n. 偏头痛","/ˈmiː.ɡreɪn/"],["nausea","n. 恶心","/ˈnɔː.zi.ə/"],["vomiting","n. 呕吐","/ˈvɒm.ɪ.tɪŋ/"],["pregnant","adj. 怀孕的","/ˈpreɡ.nənt/"],["trout","n. 鳟鱼","/traʊt/"],["rainbow trout","虹鳟",""],["rocky","adj. 多岩石的","/ˈrɒk.i/"],["omega","n. 欧米伽（ω）","/ˈəʊ.mɪ.ɡə/"],["staple","n. 主食；adj. 主要的","/ˈsteɪ.pəl/"],["malnutrition","n. 营养不良","/ˌmæl.njuːˈtrɪʃ.ən/"],["nutrient","n. 营养素","/ˈnjuː.tri.ənt/"],["dietary","adj. 饮食的","/ˈdaɪ.ə.tər.i/"],["supplement","n. 补充剂，增补","/ˈsʌp.lɪ.mənt/"],["derive","v. 获得，源自","/dɪˈraɪv/"],["thrive","v. 兴旺，茁壮成长","/θraɪv/"],["abundance","n. 丰富，充裕","/əˈbʌn.dəns/"],["blessing","n. 祝福，幸事","/ˈbles.ɪŋ/"],["diet","n. 饮食","/ˈdaɪ.ət/"],["fatty","adj. 含脂肪的","/ˈfæt.i/"],["fatness","n. 肥胖","/ˈfæt.nəs/"],["meat","n. 肉","/miːt/"],["flavour","n. 味道","/ˈfleɪ.vər/"],["fungi","n. 真菌（复数）","/ˈfʌŋ.ɡaɪ/"],["mushroom","n. 蘑菇","/ˈmʌʃ.ruːm/"],["parasol","n. 阳伞；伞菌","/ˈpær.ə.sɒl/"],["oyster","n. 牡蛎","/ˈɔɪ.stər/"],["shellfish","n. 贝类","/ˈʃel.fɪʃ/"],["crab","n. 螃蟹","/kræb/"],["lobster","n. 龙虾","/ˈlɒb.stər/"],["shrimp","n. 虾","/ʃrɪmp/"],["prawn","n. 对虾，大虾","/prɔːn/"],["sea urchin","海胆",""],["abalone","n. 鲍鱼","/ˌæb.əˈləʊ.ni/"],["seaweed","n. 海藻","/ˈsiː.wiːd/"],["algae","n. 藻类","/ˈæl.ɡiː/"],["aquatic","adj. 水生的","/əˈkwæt.ɪk/"],["amphibian","n. 两栖动物","/æmˈfɪb.i.ən/"],["reptile","n. 爬行动物","/ˈrep.taɪl/"],["crocodile","n. 鳄鱼","/ˈkrɒk.ə.daɪl/"],["turtle","n. 海龟，龟","/ˈtɜː.təl/"],["tortoise","n. 陆龟","/ˈtɔː.təs/"],["pearl","n. 珍珠","/pɜːl/"],["ivory","n. 象牙","/ˈaɪ.vər.i/"],["horn","n. 角，号角","/hɔːn/"],["antler","n. 鹿角","/ˈænt.lər/"],["hide","n. 兽皮；v. 隐藏","/haɪd/"],["leather","n. 皮革","/ˈleð.ər/"],["fur","n. 毛皮","/fɜːr/"],["feather","n. 羽毛","/ˈfeð.ər/"],["scale","n. 鳞片，规模","/skeɪl/"],["claw","n. 爪","/klɔː/"],["paw","n. 爪子","/pɔː/"],["hoof","n. 蹄","/huːf/"],["tail","n. 尾巴","/teɪl/"],["wing","n. 翅膀","/wɪŋ/"],["fin","n. 鳍","/fɪn/"],["gill","n. 鳃","/ɡɪl/"],["lung","n. 肺","/lʌŋ/"],["heart","n. 心脏","/hɑːt/"],["liver","n. 肝脏","/ˈlɪv.ər/"],["kidney","n. 肾脏","/ˈkɪd.ni/"],["stomach","n. 胃","/ˈstʌm.ək/"],["intestine","n. 肠","/ɪnˈtes.tɪn/"],["bladder","n. 膀胱","/ˈblæd.ər/"],["spleen","n. 脾","/spliːn/"],["pancreas","n. 胰腺","/ˈpæŋ.kri.əs/"],["muscle","n. 肌肉","/ˈmʌs.əl/"],["bone","n. 骨头","/bəʊn/"],["skeleton","n. 骨骼，骨架","/ˈskel.ə.tən/"],["skull","n. 头骨","/skʌl/"],["spine","n. 脊柱","/spaɪn/"],["rib","n. 肋骨","/rɪb/"],["limb","n. 肢体","/lɪm/"],["joint","n. 关节","/dʒɔɪnt/"],["tendon","n. 肌腱","/ˈten.dən/"],["ligament","n. 韧带","/ˈlɪɡ.ə.mənt/"],["cartilage","n. 软骨","/ˈkɑː.tɪ.lɪdʒ/"],["marrow","n. 骨髓","/ˈmær.əʊ/"],["blood","n. 血液","/blʌd/"],["vein","n. 静脉","/veɪn/"],["artery","n. 动脉","/ˈɑː.tər.i/"],["capillary","n. 毛细血管","/kəˈpɪl.ər.i/"],["nerve","n. 神经","/nɜːv/"],["brain","n. 大脑","/breɪn/"],["spinal cord","脊髓",""],["neuron","n. 神经元","/ˈnjʊə.rɒn/"],["enzyme","n. 酶","/ˈen.zaɪm/"],["vitamin","n. 维生素","/ˈvɪt.ə.mɪn/"],["mineral","n. 矿物质","/ˈmɪn.ər.əl/"],["protein","n. 蛋白质","/ˈprəʊ.tiːn/"],["carbohydrate","n. 碳水化合物","/ˌkɑː.bəʊˈhaɪ.dreɪt/"],["fat","n. 脂肪","/fæt/"],["sugar","n. 糖","/ˈʃʊɡ.ər/"],["starch","n. 淀粉","/stɑːtʃ/"],["fibre","n. 纤维","/ˈfaɪ.bər/"],["cholesterol","n. 胆固醇","/kəˈles.tər.ɒl/"],["calorie","n. 卡路里","/ˈkæl.ər.i/"],["undernourished","adj. 营养不良的","/ˌʌn.dəˈnʌr.ɪʃt/"],["overnourished","adj. 营养过剩的","/ˌəʊ.vəˈnʌr.ɪʃt/"],["hypertension","n. 高血压","/ˌhaɪ.pəˈten.ʃən/"],["heart attack","心脏病发作",""],["stroke","n. 中风","/strəʊk/"],["cancer","n. 癌症","/ˈkæn.sər/"],["tumour","n. 肿瘤","/ˈtjuː.mər/"],["infection","n. 感染","/ɪnˈfek.ʃən/"],["inflammation","n. 炎症","/ˌɪn.fləˈmeɪ.ʃən/"],["allergy","n. 过敏","/ˈæl.ə.dʒi/"],["immune","adj. 免疫的","/ɪˈmjuːn/"],["immunity","n. 免疫力","/ɪˈmjuː.nə.ti/"],["antibody","n. 抗体","/ˈæn.tiˌbɒd.i/"],["antigen","n. 抗原","/ˈæn.tɪ.dʒən/"],["vaccine","n. 疫苗","/ˈvæk.siːn/"],["virus","n. 病毒","/ˈvaɪə.rəs/"],["bacteria","n. 细菌","/bækˈtɪə.ri.ə/"],["germ","n. 细菌，病菌","/dʒɜːm/"],["parasite","n. 寄生虫","/ˈpær.ə.saɪt/"],["fungus","n. 真菌（单数）","/ˈfʌŋ.ɡəs/"],["mould","n. 霉菌","/məʊld/"],["yeast","n. 酵母","/jiːst/"],["protozoa","n. 原生动物","/ˌprəʊ.təˈzəʊ.ə/"],["amoeba","n. 变形虫，阿米巴","/əˈmiː.bə/"],["paramecium","n. 草履虫","/ˌpær.əˈmiː.si.əm/"],["hydra","n. 水螅","/ˈhaɪ.drə/"],["planaria","n. 涡虫","/pləˈneə.ri.ə/"],["earthworm","n. 蚯蚓","/ˈɜːθ.wɜːm/"],["leech","n. 水蛭","/liːtʃ/"],["snail","n. 蜗牛","/sneɪl/"],["slug","n. 蛞蝓","/slʌɡ/"],["octopus","n. 章鱼","/ˈɒk.tə.pəs/"],["squid","n. 鱿鱼","/skwɪd/"],["cuttlefish","n. 乌贼，墨鱼","/ˈkʌt.əl.fɪʃ/"],["starfish","n. 海星","/ˈstɑː.fɪʃ/"],["sea cucumber","海参",""],["sponge","n. 海绵","/spʌndʒ/"],["coral","n. 珊瑚","/ˈkɒr.əl/"],["jellyfish","n. 水母","/ˈdʒel.i.fɪʃ/"],["sea anemone","海葵",""],["obelia","n. 薮枝螅","/əʊˈbiː.li.ə/"],["physalia","n. 僧帽水母","/faɪˈseɪ.li.ə/"],["porpita","n. 银币水母","/ˈpɔː.pɪ.tə/"],["velella","n. 帆水母","/vəˈlel.ə/"],["sargassum","n. 马尾藻","/sɑːˈɡæs.əm/"],["kelp","n. 巨藻，海带","/kelp/"],["rockweed","n. 岩藻","/ˈrɒk.wiːd/"],["eelgrass","n. 大叶藻，鳗草","/ˈiːl.ɡrɑːs/"],["turtle grass","龟草（海草）",""],["manatee grass","海牛草（海草）",""],["surf grass","冲浪草（海草）",""],["phyllospadix","n. 虾海藻属",""],["zostera","n. 大叶藻属","/zɒsˈtɪə.rə/"],["cymodocea","n. 丝粉藻属",""],["halodule","n. 二药藻属",""],["halophila","n. 喜盐草属",""],["amphibia","n. 两栖纲","/æmˈfɪb.i.ə/"],["reptilia","n. 爬行纲","/repˈtɪl.i.ə/"],["aves","n. 鸟纲","/ˈeɪ.viːz/"],["mammalia","n. 哺乳纲","/məˈmeɪ.li.ə/"],["primate","n. 灵长类","/ˈpraɪ.meɪt/"],["rodent","n. 啮齿动物","/ˈrəʊ.dənt/"],["carnivore","n. 食肉动物","/ˈkɑː.nɪ.vɔːr/"],["herbivore","n. 食草动物","/ˈhɜː.bɪ.vɔːr/"],["omnivore","n. 杂食动物","/ˈɒm.nɪ.vɔːr/"],["insectivore","n. 食虫动物","/ɪnˈsek.tɪ.vɔːr/"],["piscivore","n. 食鱼动物","/ˈpɪs.kɪ.vɔːr/"],["detritivore","n. 食碎屑动物","/dɪˈtraɪ.tɪ.vɔːr/"],["decomposer","n. 分解者","/ˌdiː.kəmˈpəʊ.zər/"],["scavenger","n. 食腐动物，清道夫","/ˈskæv.ɪn.dʒər/"],["predator","n. 捕食者","/ˈpred.ə.tər/"],["prey","n. 猎物","/preɪ/"],["host","n. 宿主，主人","/həʊst/"],["symbiosis","n. 共生","/ˌsɪm.baɪˈəʊ.sɪs/"],["mutualism","n. 互利共生","/ˈmjuː.tʃu.ə.lɪ.zəm/"],["commensalism","n. 偏利共生","/kəˈmen.sə.lɪ.zəm/"],["parasitism","n. 寄生","/ˈpær.ə.saɪ.tɪ.zəm/"],["competition","n. 竞争","/ˌkɒm.pəˈtɪʃ.ən/"],["predation","n. 捕食","/prɪˈdeɪ.ʃən/"],["herbivory","n. 草食性","/hɜːˈbɪv.ər.i/"],["carnivory","n. 肉食性","/kɑːˈnɪv.ər.i/"],["omnivory","n. 杂食性","/ɒmˈnɪv.ər.i/"],["detritivory","n. 食碎屑性",""],["decomposition","n. 分解","/ˌdiː.kɒm.pəˈzɪʃ.ən/"],["food chain","食物链",""],["food web","食物网",""],["trophic level","营养级",""],["producer","n. 生产者","/prəˈdjuː.sər/"],["consumer","n. 消费者","/kənˈsjuː.mər/"],["autotroph","n. 自养生物","/ˈɔː.tə.trɒf/"],["heterotroph","n. 异养生物","/ˈhet.ər.ə.trɒf/"],["phototroph","n. 光养生物","/ˈfəʊ.tə.trɒf/"],["chemotroph","n. 化能营养生物","/ˈkiː.mə.trɒf/"],["lithotroph","n. 无机营养生物","/ˈlɪθ.ə.trɒf/"],["organotroph","n. 有机营养生物","/ɔːˈɡæn.ə.trɒf/"],["aerobe","n. 需氧生物","/ˈeə.rəʊb/"],["anaerobe","n. 厌氧生物","/ˈæn.ə.rəʊb/"],["facultative anaerobe","兼性厌氧菌",""],["obligate aerobe","专性需氧菌",""],["obligate anaerobe","专性厌氧菌",""],["microbe","n. 微生物","/ˈmaɪ.krəʊb/"],["microorganism","n. 微生物","/ˌmaɪ.krəʊˈɔː.ɡən.ɪ.zəm/"],["bacterium","n. 细菌（单数）","/bækˈtɪə.ri.əm/"],["protist","n. 原生生物","/ˈprəʊ.tɪst/"],["archaea","n. 古菌","/ɑːˈkiː.ə/"],["eukaryote","n. 真核生物","/juːˈkær.i.əʊt/"],["prokaryote","n. 原核生物","/prəʊˈkær.i.əʊt/"],["nucleus","n. 细胞核，核心","/ˈnjuː.kli.əs/"],["chromosome","n. 染色体","/ˈkrəʊ.mə.səʊm/"],["gene","n. 基因","/dʒiːn/"],["DNA","脱氧核糖核酸","/ˌdiː.enˈeɪ/"],["RNA","核糖核酸","/ˌɑːr.enˈeɪ/"],["neurotransmitter","n. 神经递质","/ˌnjʊə.rəʊ.trænzˈmɪt.ər/"],["receptor","n. 受体，感受器","/rɪˈsep.tər/"],["cell","n. 细胞","/sel/"],["tissue","n. 组织","/ˈtɪʃ.uː/"],["organ","n. 器官","/ˈɔː.ɡən/"],["system","n. 系统","/ˈsɪs.təm/"],["organism","n. 生物体","/ˈɔː.ɡən.ɪ.zəm/"],["community","n. 群落，社区","/kəˈmjuː.nə.ti/"],["biome","n. 生物群系","/ˈbaɪ.əʊm/"],["biosphere","n. 生物圈","/ˈbaɪ.ə.sfɪər/"],["ecology","n. 生态学","/ɪˈkɒl.ə.dʒi/"],["niche","n. 生态位","/niːʃ/"],["environment","n. 环境","/ɪnˈvaɪ.rən.mənt/"],["biotic","adj. 生物的","/baɪˈɒt.ɪk/"],["abiotic","adj. 非生物的","/ˌeɪ.baɪˈɒt.ɪk/"],["factor","n. 因素","/ˈfæk.tər/"],["limiting factor","限制因素",""],["carrying capacity","环境承载力",""],["population growth","种群增长",""],["exponential growth","指数增长",""],["logistic growth","逻辑斯谛增长",""],["boom","n. 繁荣，激增","/buːm/"],["bust","n. 萧条，破灭","/bʌst/"],["succession","n. 演替，连续","/səkˈseʃ.ən/"],["primary succession","初生演替",""],["secondary succession","次生演替",""],["pioneer species","先锋物种",""],["climax community","顶级群落",""],["tundra","n. 冻原，苔原","/ˈtʌn.drə/"],["taiga","n. 泰加林（针叶林）","/ˈtaɪ.ɡə/"],["temperate forest","温带森林",""],["tropical rainforest","热带雨林",""],["grassland","n. 草原","/ˈɡrɑːs.lænd/"],["savanna","n. 稀树草原","/səˈvæn.ə/"],["desert","n. 沙漠","/ˈdez.ət/"],["chaparral","n. 沙巴拉群落（灌丛）","/ˌʃæp.əˈræl/"],["alpine","adj. 高山性的","/ˈæl.paɪn/"],["marine","adj. 海洋的","/məˈriːn/"],["freshwater","adj. 淡水的","/ˈfreʃˌwɔː.tər/"],["lake","n. 湖","/leɪk/"],["pond","n. 池塘","/pɒnd/"],["river","n. 河流","/ˈrɪv.ər/"],["stream","n. 溪流","/striːm/"],["ocean","n. 海洋","/ˈəʊ.ʃən/"],["sea","n. 海","/siː/"],["bay","n. 海湾","/beɪ/"],["gulf","n. 海湾","/ɡʌlf/"],["strait","n. 海峡","/streɪt/"],["channel","n. 海峡，航道","/ˈtʃæn.əl/"],["sound","n. 海峡；声音","/saʊnd/"],["fjord","n. 峡湾","/fjɔːd/"],["estuary","n. 河口湾","/ˈes.tʃu.ə.ri/"],["lagoon","n. 潟湖","/ləˈɡuːn/"],["coral reef","珊瑚礁",""],["kelp forest","海藻林",""],["seagrass bed","海草床",""],["mangrove forest","红树林",""],["salt marsh","盐沼",""],["tidal flat","潮滩，滩涂",""],["rocky shore","岩岸",""],["sandy shore","沙岸",""]];
+
+  var words = [];
+  var learnOrder = [];
+  var learnIndex = 0;
+  var quizQueue = [];
+  var quizIndex = 0;
+  var quizCorrect = 0;
+  var quizRevealed = false;
+
+  var $ = function (id) { return document.getElementById(id); };
+
+  function uid() {
+    return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  }
+
+  function shuffle(arr) {
+    var a = arr.slice();
+    for (var i = a.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  }
+
+  function loadWords() {
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length) { words = parsed; return; }
+      }
+    } catch (e) {}
+    words = DEFAULT_WORDS.map(function (w) {
+      return { word: w[0], phonetic: w[2] || "", meaning: w[1], learned: false, id: uid() };
+    });
+    saveWords();
+  }
+
+  function saveWords() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(words)); }
+    catch (e) { toast("浏览器存储不可用，数据可能无法保存"); }
+  }
+
+  function toast(msg) {
+    var el = $("toast");
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { el.classList.remove("show"); }, 1800);
+  }
+
+  function updateStats() {
+    $("totalCount").textContent = words.length;
+    $("learnedCount").textContent = words.filter(function (w) { return w.learned; }).length;
+  }
+
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  function norm(s) { return String(s || "").trim().toLowerCase(); }
+
+  // ---------- 学习模式 ----------
+  function rebuildLearnOrder() {
+    var un = shuffle(words.filter(function (w) { return !w.learned; }));
+    var ln = shuffle(words.filter(function (w) { return w.learned; }));
+    learnOrder = un.concat(ln);
+    learnIndex = 0;
+  }
+
+  function renderLearn() {
+    var panel = $("tab-learn");
+    if (!words.length) {
+      panel.innerHTML = '<div class="empty"><div class="big">📖</div>还没有单词，先去「添加」里录入吧。</div>';
+      return;
+    }
+    if (!learnOrder.length || learnIndex >= learnOrder.length) rebuildLearnOrder();
+    var w = learnOrder[learnIndex];
+    var unlearned = words.filter(function (x) { return !x.learned; }).length;
+    var isLearned = !!w.learned;
+    panel.innerHTML =
+      '<div class="card-wrap" id="learnCard">' +
+        '<div class="card-inner">' +
+          '<div class="card-face card-front"><p class="word">' + esc(w.word) + '</p><p class="phonetic">' + (w.phonetic ? esc(w.phonetic) : "（无音标）") + '</p></div>' +
+          '<div class="card-face card-back"><p class="meaning">' + esc(w.meaning) + '</p></div>' +
+        '</div>' +
+      '</div>' +
+      '<p class="tap-hint">点卡片翻面看释义</p>' +
+      '<div class="progress"><span style="width:' + ((learnIndex + 1) / learnOrder.length * 100) + '%"></span></div>' +
+      '<div class="subline"><span>第 ' + (learnIndex + 1) + ' / ' + learnOrder.length + ' 个</span><span>还有 ' + unlearned + ' 个没背</span></div>' +
+      '<div class="row">' +
+        '<button class="btn ghost" id="learnPrev">上一个</button>' +
+        '<button class="btn danger" id="learnNo">还不熟</button>' +
+        '<button class="btn ok" id="learnYes">' + (isLearned ? "已记住" : "记得了") + '</button>' +
+      '</div>';
+
+    $("learnCard").addEventListener("click", function () { this.classList.toggle("flipped"); });
+    $("learnPrev").addEventListener("click", function () {
+      learnIndex = (learnIndex - 1 + learnOrder.length) % learnOrder.length;
+      renderLearn();
+    });
+    $("learnNo").addEventListener("click", function () {
+      w.learned = false; saveWords(); updateStats(); renderLearn();
+    });
+    $("learnYes").addEventListener("click", function () {
+      w.learned = true; saveWords(); updateStats();
+      learnIndex = (learnIndex + 1) % learnOrder.length;
+      renderLearn();
+    });
+  }
+
+  // ---------- 抽查模式 ----------
+  function renderQuiz() {
+    var panel = $("tab-quiz");
+    var learned = words.filter(function (w) { return w.learned; });
+
+    if (!learned.length) {
+      panel.innerHTML = '<div class="empty"><div class="big">🎲</div>还没有「已背」的单词。<br>先去学习模式，把单词标记为「记得了」，再来抽查。</div>';
+      return;
+    }
+
+    if (!quizQueue.length) {
+      panel.innerHTML =
+        '<div class="empty">' +
+          '<div class="big">🎲</div>' +
+          '<div style="font-size:15px;color:var(--text)">已背单词 <b>' + learned.length + '</b> 个</div>' +
+          '<div style="margin:6px 0 18px">点击开始，随机抽查其中 ' + Math.min(learned.length, 20) + ' 个</div>' +
+          '<button class="btn" id="quizStart">开始抽查</button>' +
+        '</div>';
+      $("quizStart").addEventListener("click", function () {
+        var pool = shuffle(learned);
+        if (pool.length > 20) pool = pool.slice(0, 20);
+        quizQueue = pool; quizIndex = 0; quizCorrect = 0; quizRevealed = false;
+        renderQuiz();
+      });
+      return;
+    }
+
+    if (quizIndex >= quizQueue.length) {
+      var pct = Math.round(quizCorrect / quizQueue.length * 100);
+      panel.innerHTML =
+        '<div class="empty result">' +
+          '<div class="big">✅</div>' +
+          '<div style="color:var(--text);font-weight:700">抽查完成</div>' +
+          '<p class="score">' + pct + '<span style="font-size:24px;color:var(--muted)">%</span></p>' +
+          '<div class="detail">认识 ' + quizCorrect + ' 个 / 共 ' + quizQueue.length + ' 个</div>' +
+          '<button class="btn" id="quizAgain">再来一组</button>' +
+        '</div>';
+      $("quizAgain").addEventListener("click", function () {
+        quizQueue = []; renderQuiz();
+      });
+      return;
+    }
+
+    var q = quizQueue[quizIndex];
+    panel.innerHTML =
+      '<div class="card-wrap' + (quizRevealed ? " flipped" : "") + '" id="quizCard">' +
+        '<div class="card-inner">' +
+          '<div class="card-face card-front"><p class="word">' + esc(q.word) + '</p><p class="phonetic">' + (q.phonetic ? esc(q.phonetic) : "（无音标）") + '</p></div>' +
+          '<div class="card-face card-back"><p class="meaning">' + esc(q.meaning) + '</p></div>' +
+        '</div>' +
+      '</div>' +
+      '<p class="tap-hint">' + (quizRevealed ? "你认识这个单词吗？" : "先回忆，再点卡片看答案") + '</p>' +
+      '<div class="progress"><span style="width:' + ((quizIndex + 1) / quizQueue.length * 100) + '%"></span></div>' +
+      '<div class="subline"><span>第 ' + (quizIndex + 1) + ' / ' + quizQueue.length + ' 个</span><span>已认识 ' + quizCorrect + ' 个</span></div>' +
+      (quizRevealed
+        ? '<div class="row"><button class="btn danger" id="quizWrong">不认识</button><button class="btn ok" id="quizRight">认识</button></div>'
+        : '<button class="btn" id="quizReveal" style="width:100%;margin-top:14px">显示答案</button>');
+
+    $("quizCard").addEventListener("click", function () {
+      if (!quizRevealed) { quizRevealed = true; renderQuiz(); }
+    });
+    if (!quizRevealed) {
+      $("quizReveal").addEventListener("click", function () { quizRevealed = true; renderQuiz(); });
+    } else {
+      $("quizRight").addEventListener("click", function () { answerQuiz(true); });
+      $("quizWrong").addEventListener("click", function () { answerQuiz(false); });
+    }
+  }
+
+  function answerQuiz(correct) {
+    if (correct) quizCorrect++;
+    quizIndex++;
+    quizRevealed = false;
+    renderQuiz();
+  }
+
+  // ---------- 单词库 ----------
+  function renderList() {
+    var q = norm($("searchBox").value);
+    var list = words.filter(function (w) {
+      return !q || norm(w.word).indexOf(q) >= 0 || norm(w.meaning).indexOf(q) >= 0 || norm(w.phonetic).indexOf(q) >= 0;
+    });
+    var box = $("wordList");
+    if (!list.length) {
+      box.innerHTML = '<div class="empty"><div class="big">🔍</div>' + (words.length ? "没有匹配的单词" : "词库是空的") + '</div>';
+      return;
+    }
+    box.innerHTML = list.map(function (w) {
+      return '<div class="word-item">' +
+        '<div class="info">' +
+          '<div class="en">' + esc(w.word) + '<span class="ph">' + (w.phonetic ? esc(w.phonetic) : "") + '</span>' +
+            '<span class="badge ' + (w.learned ? "" : "no") + '">' + (w.learned ? "已背" : "未背") + '</span>' +
+          '</div>' +
+          '<div class="zh">' + esc(w.meaning) + '</div>' +
+        '</div>' +
+        '<button class="btn danger small" data-del="' + esc(w.id) + '">删</button>' +
+      '</div>';
+    }).join("");
+    box.querySelectorAll("[data-del]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var id = btn.getAttribute("data-del");
+        var target = words.find(function (w) { return w.id === id; });
+        if (!target) return;
+        if (confirm("删除单词「" + target.word + "」？")) {
+          words = words.filter(function (w) { return w.id !== id; });
+          saveWords(); updateStats(); renderList();
+          if (quizQueue.length && quizQueue.some(function (x) { return x.id === id; })) quizQueue = [];
+        }
+      });
+    });
+  }
+
+  function addWord(word, phonetic, meaning) {
+    var existing = words.find(function (w) { return norm(w.word) === norm(word); });
+    if (existing) {
+      if (phonetic) existing.phonetic = phonetic;
+      if (meaning) existing.meaning = meaning;
+      return false;
+    }
+    words.push({ word: word, phonetic: phonetic || "", meaning: meaning, learned: false, id: uid() });
+    return true;
+  }
+
+  function parseBatchLine(line) {
+    line = line.trim();
+    if (!line) return null;
+    var parts = line.split("|").map(function (s) { return s.trim(); }).filter(Boolean);
+    if (parts.length >= 3) return { word: parts[0], phonetic: parts[1], meaning: parts.slice(2).join(" ") };
+    if (parts.length === 2) return { word: parts[0], phonetic: "", meaning: parts[1] };
+    var m = line.match(/^([^\s|]+)\s+([\s\S]+)$/);
+    if (m) return { word: m[1], phonetic: "", meaning: m[2].trim() };
+    return { word: line, phonetic: "", meaning: "" };
+  }
+
+  // ---------- 事件绑定 ----------
+  document.querySelectorAll("nav.tabs .tab").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      document.querySelectorAll("nav.tabs .tab").forEach(function (b) { b.classList.remove("active"); });
+      document.querySelectorAll(".tab-panel").forEach(function (p) { p.classList.remove("active"); });
+      btn.classList.add("active");
+      $("tab-" + btn.getAttribute("data-tab")).classList.add("active");
+      if (btn.getAttribute("data-tab") === "learn") renderLearn();
+      if (btn.getAttribute("data-tab") === "quiz") renderQuiz();
+      if (btn.getAttribute("data-tab") === "list") renderList();
+    });
+  });
+
+  $("btnAddOne").addEventListener("click", function () {
+    var word = $("inWord").value.trim();
+    var phonetic = $("inPhonetic").value.trim();
+    var meaning = $("inMeaning").value.trim();
+    if (!word || !meaning) { toast("请至少填写英文和中文释义"); return; }
+    var created = addWord(word, phonetic, meaning);
+    saveWords(); updateStats();
+    $("inWord").value = ""; $("inPhonetic").value = ""; $("inMeaning").value = "";
+    toast(created ? "已添加 " + word : "已更新 " + word);
+  });
+
+  $("btnToggleBatch").addEventListener("click", function () {
+    var area = $("batchArea");
+    var show = area.style.display === "none";
+    area.style.display = show ? "block" : "none";
+    this.textContent = show ? "收起批量添加" : "批量添加";
+  });
+
+  $("btnAddBatch").addEventListener("click", function () {
+    var lines = $("inBatch").value.split(/\r?\n/);
+    var added = 0, updated = 0;
+    lines.forEach(function (line) {
+      var p = parseBatchLine(line);
+      if (!p) return;
+      if (p.word && p.meaning) {
+        if (addWord(p.word, p.phonetic, p.meaning)) added++; else updated++;
+      }
+    });
+    if (!added && !updated) { toast("没有识别到有效内容"); return; }
+    saveWords(); updateStats(); renderList();
+    $("inBatch").value = "";
+    toast("新增 " + added + " 个，更新 " + updated + " 个");
+  });
+
+  $("searchBox").addEventListener("input", renderList);
+
+  $("btnExport").addEventListener("click", function () {
+    var data = JSON.stringify({ app: "单词记忆", exportedAt: new Date().toISOString(), words: words }, null, 2);
+    var blob = new Blob([data], { type: "application/json" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = "单词记忆备份.json";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    toast("已导出备份");
+  });
+
+  $("btnImport").addEventListener("click", function () { $("fileImport").click(); });
+  $("fileImport").addEventListener("change", function () {
+    var file = this.files && this.files[0];
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      try {
+        var obj = JSON.parse(reader.result);
+        var arr = Array.isArray(obj) ? obj : obj.words;
+        if (!Array.isArray(arr)) { toast("文件格式不正确"); return; }
+        var added = 0;
+        arr.forEach(function (it) {
+          if (it && it.word && it.meaning && addWord(it.word, it.phonetic || "", it.meaning)) added++;
+        });
+        saveWords(); updateStats(); renderList();
+        toast("导入完成，新增 " + added + " 个");
+      } catch (e) { toast("文件解析失败"); }
+    };
+    reader.readAsText(file);
+    this.value = "";
+  });
+
+  $("btnClear").addEventListener("click", function () {
+    if (!words.length) { toast("词库已经是空的"); return; }
+    if (confirm("确定清空全部 " + words.length + " 个单词吗？此操作无法撤销。")) {
+      if (confirm("再次确认：真的要清空吗？建议先「导出」备份。")) {
+        words = []; saveWords(); updateStats();
+        learnOrder = []; quizQueue = [];
+        renderList();
+        toast("已清空词库");
+      }
+    }
+  });
+
+  // ---------- 启动 ----------
+  loadWords();
+  updateStats();
+  renderLearn();
+  renderQuiz();
+  renderList();
+})();
+</script>
+</body>
+</html>
